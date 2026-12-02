@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stern-Dreieck-Schaltung – Einbauorte Motorschutz (VDE)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Smooth transitions for SVG contacts and wires */
+    .wire {
+      transition: stroke 0.25s ease, stroke-width 0.25s ease, opacity 0.25s ease;
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .contact-blade {
+      transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), stroke 0.25s ease;
+    }
+    .zone-box {
+      transition: fill 0.25s ease, stroke 0.25s ease, stroke-width 0.25s ease, filter 0.25s ease;
+      cursor: pointer;
+    }
+    .zone-box:hover {
+      filter: drop-shadow(0 4px 6px rgba(15, 23, 42, 0.12));
+    }
+    .zone-highlighted {
+      stroke-width: 3.5 !important;
+      filter: drop-shadow(0 0 10px rgba(37, 99, 235, 0.35));
+    }
+    .zone-highlighted-green {
+      stroke-width: 3.5 !important;
+      filter: drop-shadow(0 0 10px rgba(22, 163, 74, 0.4));
+    }
+    .zone-highlighted-red {
+      stroke-width: 3.5 !important;
+      filter: drop-shadow(0 0 10px rgba(220, 38, 38, 0.4));
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-900 text-white">
+            DIN VDE / Gesellenprüfung Teil 2
+          </span>
+          <span class="text-xs font-medium text-slate-500">Hauptstromlaufplan • Beispielmotor I<sub>N</sub> = 10,0 A</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1 tracking-tight">
+          Einbauorte Motorschutz bei Stern-Dreieck-Schaltung
+        </h1>
+      </div>
+
+      <!-- Mode Switcher Controls -->
+      <div class="flex flex-wrap items-center gap-2 bg-slate-100 p-1.5 rounded-xl border border-slate-200" role="group" aria-label="Betriebszustand wählen">
+        <button
+          id="btn-off"
+          onclick="setMode('off')"
+          class="px-3.5 py-2 rounded-lg text-sm font-semibold transition-all cursor-pointer bg-white text-slate-900 shadow-sm"
+        >
+          Aus
+        </button>
+        <button
+          id="btn-star"
+          onclick="setMode('star')"
+          class="px-3.5 py-2 rounded-lg text-sm font-semibold transition-all cursor-pointer text-slate-600 hover:text-slate-900"
+        >
+          Stern-Anlauf (-Q11 + -Q12)
+        </button>
+        <button
+          id="btn-delta"
+          onclick="setMode('delta')"
+          class="px-3.5 py-2 rounded-lg text-sm font-semibold transition-all cursor-pointer text-slate-600 hover:text-slate-900"
+        >
+          Dreieck-Betrieb (-Q11 + -Q13)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Left/Center: Interactive VDE SVG Schematic -->
+      <section class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <!-- Status Bar inside Schematic Card -->
+        <div class="px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span id="status-dot" class="w-3 h-3 rounded-full bg-slate-400"></span>
+            <span id="status-text" class="text-sm font-semibold text-slate-700">
+              Anlage AUS – alle Schütze geöffnet
+            </span>
+          </div>
+          <div class="flex items-center gap-4 text-xs text-slate-500">
+            <span class="flex items-center gap-1.5">
+              <span class="w-3 h-0.5 bg-slate-800 inline-block"></span> stromlos / bereit
+            </span>
+            <span class="flex items-center gap-1.5">
+              <span class="w-3 h-1 bg-amber-500 inline-block rounded"></span> Stern-Strom (3,3 A)
+            </span>
+            <span class="flex items-center gap-1.5">
+              <span class="w-3 h-1 bg-emerald-600 inline-block rounded"></span> Dreieck-Strom (5,8 A / 10,0 A)
+            </span>
+          </div>
+        </div>
+
+        <!-- SVG Container -->
+        <div class="p-3 sm:p-5 bg-white overflow-x-auto">
+          <svg
+            id="schematic-svg"
+            viewBox="0 0 880 730"
+            class="w-full h-auto max-w-full select-none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <defs>
+              <!-- Subtle grid pattern for technical schematic feel -->
+              <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#f1f5f9" stroke-width="1" />
+              </pattern>
+            </defs>
+
+            <!-- Background Grid -->
+            <rect width="880" height="730" fill="url(#grid)" rx="8" />
+
+            <!-- ========================================================= -->
+            <!-- 1. SAMMELSCHIENEN OBEN (L1, L2, L3)                       -->
+            <!-- ========================================================= -->
+            <g id="busbars">
+              <text x="24" y="35" font-size="14" font-weight="700" fill="#0f172a">L1</text>
+              <text x="24" y="55" font-size="14" font-weight="700" fill="#0f172a">L2</text>
+              <text x="24" y="75" font-size="14" font-weight="700" fill="#0f172a">L3</text>
+              <text x="720" y="20" font-size="11" font-weight="600" fill="#64748b">3~ 400 V / 50 Hz</text>
+
+              <line id="bus-l1" x1="55" y1="30" x2="840" y2="30" class="wire" stroke="#1e293b" stroke-width="2.5" />
+              <line id="bus-l2" x1="55" y1="50" x2="840" y2="50" class="wire" stroke="#1e293b" stroke-width="2.5" />
+              <line id="bus-l3" x1="55" y1="70" x2="840" y2="70" class="wire" stroke="#1e293b" stroke-width="2.5" />
+
+              <!-- Abzweigpunkte von L1, L2, L3 nach Einbauort B -->
+              <circle cx="140" cy="30" r="4" fill="#0f172a" />
+              <circle cx="180" cy="50" r="4" fill="#0f172a" />
+              <circle cx="220" cy="70" r="4" fill="#0f172a" />
+            </g>
+
+            <!-- ========================================================= -->
+            <!-- 2. LEITUNGEN: SAMMELSCHIENE -> EINBAUORT B -> VERZWEIGUNG -->
+            <!-- ========================================================= -->
+            <g id="wires-main-supply">
+              <!-- Oben in Einbauort B -->
+              <line id="w-sup-1" x1="140" y1="30" x2="140" y2="105" class="wire" stroke="#1e293b" stroke-width="2.2" />
+              <line id="w-sup-2" x1="180" y1="50" x2="180" y2="105" class="wire" stroke="#1e293b" stroke-width="2.2" />
+              <line id="w-sup-3" x1="220" y1="70" x2="220" y2="105" class="wire" stroke="#1e293b" stroke-width="2.2" />
+
+              <!-- Durch Einbauort B nach unten bis zur Verzweigung und weiter zu -Q11 (1, 3, 5) -->
+              <line id="w-q11-in-1" x1="140" y1="155" x2="140" y2="260" class="wire" stroke="#1e293b" stroke-width="2.2" />
+              <line id="w-q11-in-2" x1="180" y1="155" x2="180" y2="260" class="wire" stroke="#1e293b" stroke-width="2.2" />
+              <line id="w-q11-in-3" x1="220" y1="155" x2="220" y2="260" class="wire" stroke="#1e293b" stroke-width="2.2" />
+
+              <!-- Verzweigung nach rechts zum Dreieckschütz -Q13 (1, 3, 5) -->
+              <!-- L1 -> -Q13 Klemme 1 (x=400) -->
+              <polyline id="w-q13-in-1" points="140,185 400,185 400,260" class="wire" stroke="#1e293b" stroke-width="2.2" />
+              <!-- L2 -> -Q13 Klemme 3 (x=440) -->
+              <polyline id="w-q13-in-2" points="180,205 440,205 440,260" class="wire" stroke="#1e293b" stroke-width="2.2" />
+              <!-- L3 -> -Q13 Klemme 5 (x=480) -->
+              <polyline id="w-q13-in-3" points="220,225 480,225 480,260" class="wire" stroke="#1e293b" stroke-width="2.2" />
+
+              <!-- Saubere Abzweigpunkte (KEINE Punkte an bloßen Kreuzungen!) -->
+              <circle cx="140" cy="185" r="4" fill="#0f172a" />
+              <circle cx="180" cy="205" r="4" fill="#0f172a" />
+              <circle cx="220" cy="225" r="4" fill="#0f172a" />
+            </g>
+
+            <!-- ========================================================= -->
+            <!-- 3. EINBAUORT B: IN DER HAUPTZULEITUNG (BLAU)              -->
+            <!-- ========================================================= -->
+            <g id="zone-B" class="zone-box" onclick="selectZone('B')">
+              <rect id="rect-B" x="108" y="92" width="144" height="76" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2" />
+              <!-- 3-poliges Überlast-/Motorschutzsymbol (Bimetall-Rechtecke) -->
+              <g stroke="#1d4ed8" stroke-width="2.2" fill="none">
+                <!-- Pol 1 -->
+                <polyline points="140,105 140,118 131,118 131,134 140,134 140,155" />
+                <!-- Pol 2 -->
+                <polyline points="180,105 180,118 171,118 171,134 180,134 180,155" />
+                <!-- Pol 3 -->
+                <polyline points="220,105 220,118 211,118 211,134 220,134 220,155" />
+                <!-- Mechanische Wirklinie -->
+                <line x1="125" y1="126" x2="225" y2="126" stroke-dasharray="4 3" stroke-width="1.5" />
+              </g>
+              <text x="115" y="106" font-size="11" font-weight="700" fill="#1d4ed8">-F1</text>
+
+              <!-- Beschriftung & Live-Strom-Badge rechts neben Einbauort B -->
+              <rect x="266" y="92" width="278" height="76" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5" />
+              <text x="278" y="112" font-size="12.5" font-weight="800" fill="#1e40af">Einbauort B: Hauptzuleitung</text>
+              <text x="278" y="130" font-size="12" font-weight="600" fill="#1e3a8a" class="mono">I_Einstell = 1,0 · I_N (= 10,0 A)</text>
+              <!-- Live Stromwert Badge B -->
+              <rect id="badge-bg-B" x="278" y="140" width="135" height="21" rx="5" fill="#dbeafe" />
+              <text id="live-current-B" x="286" y="155" font-size="11.5" font-weight="700" fill="#1d4ed8" class="mono">Strom: 0,0 A</text>
+            </g>
+
+            <!-- ========================================================= -->
+            <!-- 4. SCHÜTZE (-Q11 Netz, -Q13 Dreieck, -Q12 Stern)          -->
+            <!-- ========================================================= -->
+            <!-- -Q11 NETZSCHÜTZ (Links: x = 140, 180, 220) -->
+            <g id="contactor-Q11">
+              <text x="80" y="290" font-size="14" font-weight="800" fill="#0f172a">-Q11</text>
+              <text x="64" y="305" font-size="10.5" font-weight="600" fill="#64748b">Netzschütz</text>
+              <!-- Klemmennummern -->
+              <text x="128" y="258" font-size="10" fill="#64748b">1</text>
+              <text x="168" y="258" font-size="10" fill="#64748b">3</text>
+              <text x="208" y="258" font-size="10" fill="#64748b">5</text>
+              <text x="128" y="320" font-size="10" fill="#64748b">2</text>
+              <text x="168" y="320" font-size="10" fill="#64748b">4</text>
+              <text x="208" y="320" font-size="10" fill="#64748b">6</text>
+
+              <!-- Mechanische Kopplung -->
+              <line x1="128" y1="284" x2="215" y2="284" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 3" />
+
+              <!-- 3 Schließerkontakte (animiert) -->
+              <g id="q11-contacts">
+                <circle cx="140" cy="260" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.8" />
+                <circle cx="140" cy="308" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.8" />
+                <line id="q11-c1" x1="140" y1="305" x2="128" y2="264" class="contact-blade" stroke="#0f172a" stroke-width="2.5" style="transform-origin: 140px 305px;" />
+
+                <circle cx="180" cy="260" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.8" />
+                <circle cx="180" cy="308" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.8" />
+                <line id="q11-c2" x1="180" y1="305" x2="168" y2="264" class="contact-blade" stroke="#0f172a" stroke-width="2.5" style="transform-origin: 180px 305px;" />
+
+                <circle cx="220" cy="260" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.8" />
+                <circle cx="220" cy="308" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.8" />
+                <line id="q11-c3" x1="220" y1="305" x2="208" y2="264" class="contact-blade" stroke="#0f172a" stroke-width="2.5" style="transform-origin: 220px 305px;" />
+              </g>
+            </g>
+
+            <!-- -Q13 DREIECKSCHÜTZ (Mitte: x = 400, 440, 480) -->
+            <g id="contactor-Q13">
+              <text x="340" y="290" font-size="14" font-weight="800" fill="#0f172a">-Q13</text>
+              <text x="315" y="305" font-size="10.5" font-weight="600" fill="#64748b">Dreieckschütz</text>
+              <text x="388" y="258" font-size="10" fill="#64748b">1</text>
+              <text x="428" y="258" font-size="10" fill="#64748b">3</text>
+              <text x="468" y="258" font-size="10" fill="#64748b">5</text>
+              <text x="388" y="320" font-size="10" fill="#64748b">2</text>
+              <text x="428" y="320" font-size="10" fill="#64748b">4</text>
+              <text x="468" y="320" font-size="10" fill="#64748b">6</text>
+
+              <line x1="388" y1="284" x2="475" y2="284" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 3" />
+
+              <g id="q13-contacts">
+                <circle cx="400" cy="260" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.8" />
+                <circle cx="400" cy="308" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.8" />
+                <line id="q13-c1" x1="400" y1="305" x2="388" y2="264" class="contact-blade" stroke="#0f172a" stroke-width="2.5" style="transform-origin: 400px 305px;" />
+
+                <circle cx="440" cy="260" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.8" />
+                <circle cx="440" cy="308" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.8" />
+                <line id="q13-c2" x1="440" y1="305" x2="428" y2="264" class="contact-blade" stroke="#0f172a" stroke-width="2.5" style="transform-origin: 440px 305px;" />
+
+                <circle cx="480" cy="260" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.8" />
+                <circle cx="480" cy="308" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.8" />
+                <line id="q13-c3" x1="480" y1="305" x2="468" y2="264" class="contact-blade" stroke="#0f172a" stroke-width="2.5" style="transform-origin: 480px 305px;" />
+              </g>
+            </g>
+
+            <!-- -Q12 STERNSCHÜTZ (Rechts: x = 640, 680, 720) + STERNBRÜCKE OBEN -->
+            <g id="contactor-Q12">
+              <!-- Sternbrücke OBEN an Klemmen 1, 3, 5 -->
+              <polyline id="w-star-bridge" points="640,260 640,232 720,232 720,260" class="wire" stroke="#1e293b" stroke-width="2.5" />
+              <line id="w-star-bridge-mid" x1="680" y1="232" x2="680" y2="260" class="wire" stroke="#1e293b" stroke-width="2.5" />
+              <circle cx="680" cy="232" r="4" fill="#0f172a" />
+              <text x="640" y="222" font-size="11" font-weight="700" fill="#475569">Sternbrücke (Sternpunkt)</text>
+
+              <text x="580" y="290" font-size="14" font-weight="800" fill="#0f172a">-Q12</text>
+              <text x="562" y="305" font-size="10.5" font-weight="600" fill="#64748b">Sternschütz</text>
+              <text x="628" y="258" font-size="10" fill="#64748b">1</text>
+              <text x="668" y="258" font-size="10" fill="#64748b">3</text>
+              <text x="708" y="258" font-size="10" fill="#64748b">5</text>
+              <text x="628" y="320" font-size="10" fill="#64748b">2</text>
+              <text x="668" y="320" font-size="10" fill="#64748b">4</text>
+              <text x="708" y="320" font-size="10" fill="#64748b">6</text>
+
+              <line x1="628" y1="284" x2="715" y2="284" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 3" />
+
+              <g id="q12-contacts">
+                <circle cx="640" cy="260" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.8" />
+                <circle cx="640" cy="308" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.8" />
+                <line id="q12-c1" x1="640" y1="305" x2="628" y2="264" class="contact-blade" stroke="#0f172a" stroke-width="2.5" style="transform-origin: 640px 305px;" />
+
+                <circle cx="680" cy="260" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.8" />
+                <circle cx="680" cy="308" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.8" />
+                <line id="q12-c2" x1="680" y1="305" x2="668" y2="264" class="contact-blade" stroke="#0f172a" stroke-width="2.5" style="transform-origin: 680px 305px;" />
+
+                <circle cx="720" cy="260" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.8" />
+                <circle cx="720" cy="308" r="3" fill="#ffffff" stroke="#0f172a" stroke-width="1.8" />
+                <line id="q12-c3" x1="720" y1="305" x2="708" y2="264" class="contact-blade" stroke="#0f172a" stroke-width="2.5" style="transform-origin: 720px 305px;" />
+              </g>
+            </g>
+
+            <!-- ========================================================= -->
+            <!-- 5. LEITUNGEN UNTER -Q11 -> EINBAUORT A -> MOTOR (U1,V1,W1)-->
+            <!-- ========================================================= -->
+            <g id="wires-q11-motor">
+              <!-- -Q11 nach Einbauort A -->
+              <line id="w-q11-out-1" x1="140" y1="311" x2="140" y2="355" class="wire" stroke="#1e293b" stroke-width="2.2" />
+              <line id="w-q11-out-2" x1="180" y1="311" x2="180" y2="355" class="wire" stroke="#1e293b" stroke-width="2.2" />
+              <line id="w-q11-out-3" x1="220" y1="311" x2="220" y2="355" class="wire" stroke="#1e293b" stroke-width="2.2" />
+
+              <!-- Einbauort A nach Motor U1, V1, W1 -->
+              <line id="w-m-u1" x1="140" y1="405" x2="140" y2="510" class="wire" stroke="#1e293b" stroke-width="2.2" />
+              <line id="w-m-v1" x1="180" y1="405" x2="180" y2="510" class="wire" stroke="#1e293b" stroke-width="2.2" />
+              <line id="w-m-w1" x1="220" y1="405" x2="220" y2="510" class="wire" stroke="#1e293b" stroke-width="2.2" />
+            </g>
+
+            <!-- ========================================================= -->
+            <!-- 6. EINBAUORT A: IM STRANGZWEIG (GRÜN - STANDARD)          -->
+            <!-- ========================================================= -->
+            <g id="zone-A" class="zone-box" onclick="selectZone('A')">
+              <rect id="rect-A" x="108" y="342" width="144" height="76" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="2.2" />
+              <!-- Thermisches Überlastrelais -F2 (3 Bimetall-Rechtecke) -->
+              <g stroke="#15803d" stroke-width="2.2" fill="none">
+                <polyline points="140,355 140,368 131,368 131,384 140,384 140,405" />
+                <polyline points="180,355 180,368 171,368 171,384 180,384 180,405" />
+                <polyline points="220,355 220,368 211,368 211,384 220,384 220,405" />
+                <line x1="125" y1="376" x2="225" y2="376" stroke-dasharray="4 3" stroke-width="1.5" />
+              </g>
+              <text x="115" y="356" font-size="11" font-weight="700" fill="#15803d">-F2</text>
+
+              <!-- Beschriftung & Live-Strom-Badge rechts/unten bei Einbauort A -->
+              <rect x="266" y="428" width="286" height="84" rx="10" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5" />
+              <text x="278" y="447" font-size="12.5" font-weight="800" fill="#166534">Einbauort A: Im Strangzweig (Standard)</text>
+              <text x="278" y="465" font-size="11.5" font-weight="600" fill="#14532d" class="mono">I_Einstell = I_N / √3 ≈ 0,58 · I_N (5,8 A)</text>
+              <text x="278" y="481" font-size="10.5" fill="#15803d">Schützt sicher in Stern UND Dreieck</text>
+              <rect id="badge-bg-A" x="278" y="487" width="135" height="20" rx="5" fill="#dcfce7" />
+              <text id="live-current-A" x="286" y="501" font-size="11.5" font-weight="700" fill="#15803d" class="mono">Strom: 0,0 A</text>
+              <!-- Hinweislinie zu Einbauort A -->
+              <line x1="252" y1="410" x2="266" y2="436" stroke="#16a34a" stroke-width="1.5" stroke-dasharray="3 2" />
+            </g>
+
+            <!-- ========================================================= -->
+            <!-- 7. LEITUNGEN UNTER -Q13 UND -Q12 ZU W2, U2, V2            -->
+            <!-- ========================================================= -->
+            <!-- 
+              EXAKTE VDE-VERDRAHTUNG (KEINE KURZSCHLÜSSE):
+              - W2-Schiene (y = 640): Motor W2 (140,618) <-> -Q13 Kl.2 (400,640) <-> -Q12 Kl.2 (640,640)
+              - U2-Schiene (y = 665): Motor U2 (180,618) <-> -Q13 Kl.4 (440,665) <-> -Q12 Kl.4 (680,665)
+              - V2-Schiene (y = 690): Motor V2 (220,618) <-> -Q13 Kl.6 (480,690) <-> -Q12 Kl.6 (720,690)
+            -->
+            <g id="wires-bottom-buses">
+              <!-- Vertikale Abgänge unter -Q13 (Klemmen 2, 4, 6) -->
+              <line id="w-q13-out-1" x1="400" y1="311" x2="400" y2="640" class="wire" stroke="#1e293b" stroke-width="2.2" />
+              <line id="w-q13-out-2" x1="440" y1="311" x2="440" y2="665" class="wire" stroke="#1e293b" stroke-width="2.2" />
+              <line id="w-q13-out-3" x1="480" y1="311" x2="480" y2="690" class="wire" stroke="#1e293b" stroke-width="2.2" />
+
+              <!-- Horizontale Verbindungen von Motor (W2, U2, V2) zu -Q13 (Abzweigpunkte) -->
+              <polyline id="w-m-w2" points="140,618 140,640 400,640" class="wire" stroke="#1e293b" stroke-width="2.2" />
+              <polyline id="w-m-u2" points="180,618 180,665 440,665" class="wire" stroke="#1e293b" stroke-width="2.2" />
+              <polyline id="w-m-v2" points="220,618 220,690 480,690" class="wire" stroke="#1e293b" stroke-width="2.2" />
+
+              <!-- Horizontale Verbindungen von -Q13 weiter rechts zu -Q12 (durch Einbauort C) -->
+              <polyline id="w-q12-bus-1" points="400,640 640,640 640,405" class="wire" stroke="#1e293b" stroke-width="2.2" />
+              <polyline id="w-q12-bus-2" points="440,665 680,665 680,405" class="wire" stroke="#1e293b" stroke-width="2.2" />
+              <polyline id="w-q12-bus-3" points="480,690 720,690 720,405" class="wire" stroke="#1e293b" stroke-width="2.2" />
+
+              <!-- Kurze Leitungen zwischen -Q12 (2, 4, 6) und Einbauort C -->
+              <line id="w-q12-out-1" x1="640" y1="311" x2="640" y2="355" class="wire" stroke="#1e293b" stroke-width="2.2" />
+              <line id="w-q12-out-2" x1="680" y1="311" x2="680" y2="355" class="wire" stroke="#1e293b" stroke-width="2.2" />
+              <line id="w-q12-out-3" x1="720" y1="311" x2="720" y2="355" class="wire" stroke="#1e293b" stroke-width="2.2" />
+
+              <!-- Saubere Abzweigpunkte unter -Q13 (W2, U2, V2) -->
+              <circle cx="400" cy="640" r="4" fill="#0f172a" />
+              <circle cx="440" cy="665" r="4" fill="#0f172a" />
+              <circle cx="480" cy="690" r="4" fill="#0f172a" />
+
+              <!-- Leitungsbeschriftungen unten für maximale Übersicht -->
+              <text x="275" y="635" font-size="10.5" font-weight="700" fill="#475569">W2 (im Δ: L1)</text>
+              <text x="275" y="660" font-size="10.5" font-weight="700" fill="#475569">U2 (im Δ: L2)</text>
+              <text x="275" y="685" font-size="10.5" font-weight="700" fill="#475569">V2 (im Δ: L3)</text>
+            </g>
+
+            <!-- ========================================================= -->
+            <!-- 8. EINBAUORT C: IM STERNZWEIG (ROT - UNZULÄSSIG!)         -->
+            <!-- ========================================================= -->
+            <g id="zone-C" class="zone-box" onclick="selectZone('C')">
+              <rect id="rect-C" x="608" y="342" width="144" height="76" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="2.2" />
+              <!-- Symbol thermisches Relais -->
+              <g stroke="#b91c1c" stroke-width="2.2" fill="none">
+                <polyline points="640,355 640,368 631,368 631,384 640,384 640,405" />
+                <polyline points="680,355 680,368 671,368 671,384 680,384 680,405" />
+                <polyline points="720,355 720,368 711,368 711,384 720,384 720,405" />
+                <line x1="625" y1="376" x2="725" y2="376" stroke-dasharray="4 3" stroke-width="1.5" />
+              </g>
+              <!-- Rotes Verbots-X über Einbauort C -->
+              <line x1="618" y1="350" x2="742" y2="410" stroke="#dc2626" stroke-width="4" opacity="0.85" stroke-linecap="round" />
+              <line x1="742" y1="350" x2="618" y2="410" stroke="#dc2626" stroke-width="4" opacity="0.85" stroke-linecap="round" />
+
+              <!-- Beschriftung & Live-Strom-Badge unterhalb von Einbauort C -->
+              <rect x="572" y="432" width="286" height="86" rx="10" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.5" />
+              <text x="584" y="452" font-size="12.5" font-weight="800" fill="#991b1b">Einbauort C: Im Sternzweig</text>
+              <text x="584" y="469" font-size="11.5" font-weight="800" fill="#dc2626">UNZULÄSSIG / VERBOTEN!</text>
+              <text x="584" y="485" font-size="10.5" fill="#991b1b">Kein Schutz im Dreieckbetrieb (-Q12 offen)</text>
+              <rect id="badge-bg-C" x="584" y="492" width="175" height="20" rx="5" fill="#fee2e2" />
+              <text id="live-current-C" x="592" y="506" font-size="11.5" font-weight="700" fill="#b91c1c" class="mono">Strom: 0,0 A</text>
+            </g>
+
+            <!-- ========================================================= -->
+            <!-- 9. DREHSTROMMOTOR -M1 (M 3~) MIT KLEMMBRETT-BESCHRIFTUNG  -->
+            <!-- ========================================================= -->
+            <g id="motor-M1">
+              <!-- Motor-Kreis -->
+              <circle id="motor-circle" cx="180" cy="564" r="46" fill="#f8fafc" stroke="#0f172a" stroke-width="3" />
+              <text x="180" y="560" text-anchor="middle" font-size="22" font-weight="800" fill="#0f172a">M</text>
+              <text x="180" y="582" text-anchor="middle" font-size="16" font-weight="700" fill="#334155">3~</text>
+              <text x="108" y="568" font-size="14" font-weight="800" fill="#0f172a">-M1</text>
+
+              <!-- Obere Klemmen: U1, V1, W1 -->
+              <circle cx="140" cy="510" r="3.5" fill="#ffffff" stroke="#0f172a" stroke-width="2" />
+              <circle cx="180" cy="510" r="3.5" fill="#ffffff" stroke="#0f172a" stroke-width="2" />
+              <circle cx="220" cy="510" r="3.5" fill="#ffffff" stroke="#0f172a" stroke-width="2" />
+              <line x1="140" y1="513.5" x2="140" y2="528" stroke="#0f172a" stroke-width="2" />
+              <line x1="180" y1="513.5" x2="180" y2="518" stroke="#0f172a" stroke-width="2" />
+              <line x1="220" y1="513.5" x2="220" y2="528" stroke="#0f172a" stroke-width="2" />
+
+              <text x="115" y="508" font-size="12" font-weight="800" fill="#0f172a">U1</text>
+              <text x="157" y="504" font-size="12" font-weight="800" fill="#0f172a">V1</text>
+              <text x="228" y="508" font-size="12" font-weight="800" fill="#0f172a">W1</text>
+
+              <!-- Untere Klemmen (reale Klemmbrett-Reihenfolge): W2, U2, V2 -->
+              <circle cx="140" cy="618" r="3.5" fill="#ffffff" stroke="#0f172a" stroke-width="2" />
+              <circle cx="180" cy="618" r="3.5" fill="#ffffff" stroke="#0f172a" stroke-width="2" />
+              <circle cx="220" cy="618" r="3.5" fill="#ffffff" stroke="#0f172a" stroke-width="2" />
+              <line x1="140" y1="600" x2="140" y2="614.5" stroke="#0f172a" stroke-width="2" />
+              <line x1="180" y1="610" x2="180" y2="614.5" stroke="#0f172a" stroke-width="2" />
+              <line x1="220" y1="600" x2="220" y2="614.5" stroke="#0f172a" stroke-width="2" />
+
+              <text x="112" y="626" font-size="12" font-weight="800" fill="#0f172a">W2</text>
+              <text x="156" y="632" font-size="12" font-weight="800" fill="#0f172a">U2</text>
+              <text x="228" y="626" font-size="12" font-weight="800" fill="#0f172a">V2</text>
+            </g>
+          </svg>
+        </div>
+      </section>
+
+      <!-- Right Column: Interactive Info Cards for Einbauort A, B, C -->
+      <aside class="lg:col-span-4 flex flex-col gap-4">
+        <!-- Info Card A -->
+        <div
+          id="card-A"
+          onclick="selectZone('A')"
+          class="bg-white rounded-2xl border-2 border-emerald-500 p-5 shadow-sm cursor-pointer transition-all hover:shadow-md"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 mb-1.5">
+                Prüfungsklassiker / Standard
+              </span>
+              <h2 class="text-base font-extrabold text-slate-900">Einbauort A: Im Strangzweig</h2>
+            </div>
+            <span id="card-val-A" class="mono text-sm font-bold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+              0,0 A
+            </span>
+          </div>
+          <div class="mt-3 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 mono text-xs sm:text-sm font-bold text-emerald-900">
+            I<sub>Einstell</sub> = I<sub>N</sub> / √3 ≈ 0,58 · I<sub>N</sub>
+          </div>
+          <ul class="mt-3 space-y-1.5 text-sm text-slate-600">
+            <li class="flex gap-2">
+              <span class="text-emerald-600 font-bold">✓</span>
+              <span><strong>Voller Schutz:</strong> Schützt den Motor sowohl im Stern-Anlauf als auch im Dreieck-Dauerbetrieb.</span>
+            </li>
+            <li class="flex gap-2">
+              <span class="text-emerald-600 font-bold">✓</span>
+              <span><strong>Wirtschaftlich:</strong> Kleineres Überlastrelais (nur für den Strangstrom) ausreichend.</span>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Info Card B -->
+        <div
+          id="card-B"
+          onclick="selectZone('B')"
+          class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm cursor-pointer transition-all hover:shadow-md hover:border-blue-400"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800 mb-1.5">
+                Zulässig (Alternative)
+              </span>
+              <h2 class="text-base font-extrabold text-slate-900">Einbauort B: Hauptzuleitung</h2>
+            </div>
+            <span id="card-val-B" class="mono text-sm font-bold px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200">
+              0,0 A
+            </span>
+          </div>
+          <div class="mt-3 p-2.5 rounded-xl bg-blue-50 border border-blue-200 mono text-xs sm:text-sm font-bold text-blue-900">
+            I<sub>Einstell</sub> = 1,0 · I<sub>N</sub>
+          </div>
+          <ul class="mt-3 space-y-1.5 text-sm text-slate-600">
+            <li class="flex gap-2">
+              <span class="text-blue-600 font-bold">•</span>
+              <span><strong>Dauerbetrieb:</strong> Hier fließt im Dreieck der volle Außenleiterstrom (10,0 A).</span>
+            </li>
+            <li class="flex gap-2">
+              <span class="text-amber-600 font-bold">!</span>
+              <span><strong>Nachteil im Anlauf:</strong> Im Stern fließt nur 1/3 des Stroms (3,3 A) – bei zu langem Anlauf kein sicherer Überlastschutz.</span>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Info Card C -->
+        <div
+          id="card-C"
+          onclick="selectZone('C')"
+          class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm cursor-pointer transition-all hover:shadow-md hover:border-red-400"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-800 mb-1.5">
+                Unzulässig!
+              </span>
+              <h2 class="text-base font-extrabold text-slate-900">Einbauort C: Im Sternzweig</h2>
+            </div>
+            <span id="card-val-C" class="mono text-sm font-bold px-2.5 py-1 rounded-lg bg-red-50 text-red-700 border border-red-200">
+              0,0 A
+            </span>
+          </div>
+          <p class="mt-2.5 text-sm text-slate-600">
+            Sobald das Sternschütz <strong>-Q12</strong> nach dem Anlauf öffnet, fließt durch diesen Zweig <strong>0,0 A</strong>. Der Motor wäre im Dreieck-Dauerbetrieb komplett ungeschützt!
+          </p>
+        </div>
+
+        <!-- Quick Winding Check Box -->
+        <div class="bg-slate-900 text-slate-100 rounded-2xl p-4 text-xs leading-relaxed">
+          <div class="font-bold text-slate-50 mb-1">Kontrolle der Motorwicklungen im Dreieck (Δ):</div>
+          <div class="grid grid-cols-3 gap-2 mono text-center mt-2">
+            <div class="bg-slate-800 rounded-lg py-1.5 px-1">
+              <div class="text-slate-400 text-[10px]">Wicklung U</div>
+              <div class="font-bold text-emerald-400">U1(L1)–U2(L2)</div>
+            </div>
+            <div class="bg-slate-800 rounded-lg py-1.5 px-1">
+              <div class="text-slate-400 text-[10px]">Wicklung V</div>
+              <div class="font-bold text-emerald-400">V1(L2)–V2(L3)</div>
+            </div>
+            <div class="bg-slate-800 rounded-lg py-1.5 px-1">
+              <div class="text-slate-400 text-[10px]">Wicklung W</div>
+              <div class="font-bold text-emerald-400">W1(L3)–W2(L1)</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    // Current state
+    let currentMode = 'off';
+    let selectedZone = 'A';
+
+    // Wire groups for highlighting
+    const wiresMainSupply = ['bus-l1', 'bus-l2', 'bus-l3', 'w-sup-1', 'w-sup-2', 'w-sup-3'];
+    const wiresQ11In = ['w-q11-in-1', 'w-q11-in-2', 'w-q11-in-3'];
+    const wiresQ11Out = ['w-q11-out-1', 'w-q11-out-2', 'w-q11-out-3', 'w-m-u1', 'w-m-v1', 'w-m-w1'];
+    const wiresQ13In = ['w-q13-in-1', 'w-q13-in-2', 'w-q13-in-3'];
+    const wiresQ13Out = ['w-q13-out-1', 'w-q13-out-2', 'w-q13-out-3'];
+    const wiresMotorBottom = ['w-m-w2', 'w-m-u2', 'w-m-v2'];
+    const wiresQ12Branch = ['w-q12-bus-1', 'w-q12-bus-2', 'w-q12-bus-3', 'w-q12-out-1', 'w-q12-out-2', 'w-q12-out-3', 'w-star-bridge', 'w-star-bridge-mid'];
+
+    const allWires = [
+      ...wiresMainSupply,
+      ...wiresQ11In,
+      ...wiresQ11Out,
+      ...wiresQ13In,
+      ...wiresQ13Out,
+      ...wiresMotorBottom,
+      ...wiresQ12Branch
+    ];
+
+    /**
+     * Sets color and stroke-width for a list of wire IDs
+     */
+    function styleWires(ids, color, width) {
+      ids.forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.setAttribute('stroke', color);
+          el.setAttribute('stroke-width', width);
+        }
+      });
+    }
+
+    /**
+     * Opens or closes the 3 contacts of a contactor
+     */
+    function setContactor(prefix, closed, activeColor) {
+      for (let i = 1; i <= 3; i++) {
+        const blade = document.getElementById(`${prefix}-c${i}`);
+        if (blade) {
+          blade.style.transform = closed ? 'rotate(16.5deg)' : 'rotate(0deg)';
+          blade.setAttribute('stroke', closed ? activeColor : '#0f172a');
+        }
+      }
+    }
+
+    /**
+     * Updates the operating mode: 'off', 'star', or 'delta'
+     */
+    function setMode(mode) {
+      currentMode = mode;
+
+      // Update buttons
+      ['off', 'star', 'delta'].forEach((m) => {
+        const btn = document.getElementById(`btn-${m}`);
+        if (m === mode) {
+          btn.className = 'px-3.5 py-2 rounded-lg text-sm font-semibold transition-all cursor-pointer bg-white text-slate-900 shadow-sm';
+        } else {
+          btn.className = 'px-3.5 py-2 rounded-lg text-sm font-semibold transition-all cursor-pointer text-slate-600 hover:text-slate-900';
+        }
+      });
+
+      // Reset all wires to default dark slate
+      styleWires(allWires, '#1e293b', '2.2');
+      styleWires(['bus-l1', 'bus-l2', 'bus-l3', 'w-star-bridge', 'w-star-bridge-mid'], '#1e293b', '2.5');
+
+      const statusDot = document.getElementById('status-dot');
+      const statusText = document.getElementById('status-text');
+      const motorCircle = document.getElementById('motor-circle');
+
+      const curA = document.getElementById('live-current-A');
+      const curB = document.getElementById('live-current-B');
+      const curC = document.getElementById('live-current-C');
+
+      const cardA = document.getElementById('card-val-A');
+      const cardB = document.getElementById('card-val-B');
+      const cardC = document.getElementById('card-val-C');
+
+      if (mode === 'off') {
+        setContactor('q11', false, '#0f172a');
+        setContactor('q13', false, '#0f172a');
+        setContactor('q12', false, '#0f172a');
+
+        statusDot.className = 'w-3 h-3 rounded-full bg-slate-400';
+        statusText.textContent = 'Anlage AUS – alle Schütze geöffnet';
+        motorCircle.setAttribute('fill', '#f8fafc');
+        motorCircle.setAttribute('stroke', '#0f172a');
+
+        curA.textContent = 'Strom: 0,0 A';
+        curB.textContent = 'Strom: 0,0 A';
+        curC.textContent = 'Strom: 0,0 A';
+        cardA.textContent = '0,0 A';
+        cardB.textContent = '0,0 A';
+        cardC.textContent = '0,0 A';
+      } else if (mode === 'star') {
+        const starColor = '#d97706'; // Amber 600
+        setContactor('q11', true, starColor);
+        setContactor('q13', false, '#0f172a');
+        setContactor('q12', true, starColor);
+
+        // Active current path in Star: Bus -> B -> Q11 -> A -> Motor -> Bottom -> C -> Q12 -> Star Bridge
+        styleWires(wiresMainSupply, starColor, '3.2');
+        styleWires(wiresQ11In, starColor, '3.2');
+        styleWires(wiresQ11Out, starColor, '3.2');
+        styleWires(wiresMotorBottom, starColor, '3.2');
+        styleWires(wiresQ12Branch, starColor, '3.2');
+
+        statusDot.className = 'w-3 h-3 rounded-full bg-amber-500 animate-pulse';
+        statusText.textContent = 'Stern-Anlauf aktiv (-Q11 + -Q12 geschlossen) – reduzierter Strom (1/3 I_N)';
+        motorCircle.setAttribute('fill', '#fef3c7');
+        motorCircle.setAttribute('stroke', starColor);
+
+        curA.textContent = 'Strom: 3,3 A';
+        curB.textContent = 'Strom: 3,3 A';
+        curC.textContent = 'Strom: 3,3 A';
+        cardA.textContent = '3,3 A';
+        cardB.textContent = '3,3 A';
+        cardC.textContent = '3,3 A';
+      } else if (mode === 'delta') {
+        const deltaColor = '#059669'; // Emerald 600
+        const mainColor = '#2563eb';  // Blue 600 for full line current 10 A
+        setContactor('q11', true, deltaColor);
+        setContactor('q13', true, deltaColor);
+        setContactor('q12', false, '#0f172a');
+
+        // Main supply carries full 10.0 A
+        styleWires(wiresMainSupply, mainColor, '3.6');
+        // Both parallel branches (Q11 and Q13) carry 5.8 A
+        styleWires(wiresQ11In, deltaColor, '3.0');
+        styleWires(wiresQ11Out, deltaColor, '3.0');
+        styleWires(wiresQ13In, deltaColor, '3.0');
+        styleWires(wiresQ13Out, deltaColor, '3.0');
+        styleWires(wiresMotorBottom, deltaColor, '3.0');
+
+        statusDot.className = 'w-3 h-3 rounded-full bg-emerald-500 animate-pulse';
+        statusText.textContent = 'Dreieck-Betrieb aktiv (-Q11 + -Q13 geschlossen) – Dauerbetrieb';
+        motorCircle.setAttribute('fill', '#d1fae5');
+        motorCircle.setAttribute('stroke', deltaColor);
+
+        curA.textContent = 'Strom: 5,8 A (Strang)';
+        curB.textContent = 'Strom: 10,0 A (Netz)';
+        curC.textContent = 'Strom: 0,0 A (UNGESCHÜTZT!)';
+        cardA.textContent = '5,8 A';
+        cardB.textContent = '10,0 A';
+        cardC.textContent = '0,0 A!';
+      }
+    }
+
+    /**
+     * Highlights the selected mounting zone (A, B, or C) in both SVG and sidebar cards
+     */
+    function selectZone(zone) {
+      selectedZone = zone;
+
+      // Reset SVG highlights
+      document.getElementById('rect-A').classList.remove('zone-highlighted-green');
+      document.getElementById('rect-B').classList.remove('zone-highlighted');
+      document.getElementById('rect-C').classList.remove('zone-highlighted-red');
+
+      // Reset card borders
+      document.getElementById('card-A').className = 'bg-white rounded-2xl border border-slate-200 p-5 shadow-sm cursor-pointer transition-all hover:shadow-md hover:border-emerald-400';
+      document.getElementById('card-B').className = 'bg-white rounded-2xl border border-slate-200 p-5 shadow-sm cursor-pointer transition-all hover:shadow-md hover:border-blue-400';
+      document.getElementById('card-C').className = 'bg-white rounded-2xl border border-slate-200 p-5 shadow-sm cursor-pointer transition-all hover:shadow-md hover:border-red-400';
+
+      if (zone === 'A') {
+        document.getElementById('rect-A').classList.add('zone-highlighted-green');
+        document.getElementById('card-A').className = 'bg-white rounded-2xl border-2 border-emerald-500 p-5 shadow-md cursor-pointer transition-all';
+      } else if (zone === 'B') {
+        document.getElementById('rect-B').classList.add('zone-highlighted');
+        document.getElementById('card-B').className = 'bg-white rounded-2xl border-2 border-blue-500 p-5 shadow-md cursor-pointer transition-all';
+      } else if (zone === 'C') {
+        document.getElementById('rect-C').classList.add('zone-highlighted-red');
+        document.getElementById('card-C').className = 'bg-white rounded-2xl border-2 border-red-500 p-5 shadow-md cursor-pointer transition-all';
+      }
+    }
+
+    // Initialize in Delta mode so the user immediately sees the key difference between A, B, and C
+    window.onload = function () {
+      setMode('delta');
+      selectZone('A');
+    };
+  </script>
+</body>
+</html>
